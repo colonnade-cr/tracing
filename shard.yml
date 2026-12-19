@@ -1,0 +1,21 @@
+name: querious-tracing
+version: 0.1.0
+
+authors:
+  - Stephen Belanger
+
+description: |
+  ExecutionPlan instrumentation, OpenTelemetry-compatible span & operator
+  metrics capture, EXPLAIN ANALYZE, Graphviz DOT, Mermaid, Chrome Trace JSON,
+  and Folded Flamegraph exporters for Querious.
+
+crystal: '>= 1.22.0'
+license: MIT
+
+dependencies:
+  querious-columnar:
+    github: querious-cr/columnar
+    branch: main
+  querious-engine:
+    github: querious-cr/engine
+    branch: main
