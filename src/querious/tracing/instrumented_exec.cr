@@ -1,4 +1,5 @@
-require "querious-columnar"
+require "sync"
+require "querious-common"
 require "querious-engine"
 require "./metrics"
 require "./span"
@@ -60,7 +61,7 @@ module Querious
       getter start_instant : Time::Instant
       property root_node : OperatorProfileNode?
 
-      @mutex = Mutex.new
+      @mutex = Sync::Mutex.new
       @spans = [] of TraceSpan
       @next_node_id = Atomic(Int32).new(0)
       @root_finished = Atomic(Bool).new(false)
@@ -179,7 +180,7 @@ module Querious
         @profile_node.operator_type
       end
 
-      def schema : Columnar::Schema
+      def schema : Arrow::Schema
         @inner.schema
       end
 
@@ -368,7 +369,7 @@ module Querious
         )
         end
 
-        def schema : Columnar::Schema
+        def schema : Arrow::Schema
           @inner.schema
         end
 
@@ -386,7 +387,7 @@ module Querious
             end
 
             case msg
-            when Columnar::RecordBatch
+            when Arrow::RecordBatch
               rows = msg.row_count.to_i64
               bytes = ColumnarSpillCodec.estimate_batch_bytes(msg)
               since_start = Tracing.elapsed_ns(@start_instant)

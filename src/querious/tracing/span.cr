@@ -1,5 +1,6 @@
 require "json"
 require "random/secure"
+require "sync"
 
 module Querious
   module Tracing
@@ -10,7 +11,7 @@ module Querious
     module IdGenerator
       extend self
 
-      @@mutex = Mutex.new
+      @@mutex = Sync::Mutex.new
       @@rng : Random::PCG32? = nil
 
       def next_trace_id : String
@@ -208,7 +209,7 @@ module Querious
     class InMemorySpanExporter
       include SpanExporter
 
-      @mutex = Mutex.new
+      @mutex = Sync::Mutex.new
       @spans = [] of TraceSpan
 
       def export(span : TraceSpan) : Nil
@@ -238,7 +239,7 @@ module Querious
       include SpanExporter
 
       @io : IO
-      @mutex = Mutex.new
+      @mutex = Sync::Mutex.new
       @auto_flush : Bool
 
       def initialize(@io : IO, @auto_flush : Bool = false)
@@ -263,7 +264,7 @@ module Querious
       include SpanExporter
 
       @callback : Proc(TraceSpan, Nil)
-      @mutex = Mutex.new
+      @mutex = Sync::Mutex.new
       @synchronized : Bool
 
       def initialize(@synchronized : Bool = true, &block : TraceSpan -> Nil)

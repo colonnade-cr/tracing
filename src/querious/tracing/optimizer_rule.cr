@@ -1,4 +1,4 @@
-require "querious-columnar"
+require "querious-common"
 require "querious-engine"
 require "./metrics"
 require "./span"
@@ -100,12 +100,12 @@ module Querious
     # Result returned by `QueryProfiler.profile`, owning collected `RecordBatch`es
     # alongside the `PlanProfile` and all emitted `TraceSpan`s.
     struct ProfileResult
-      getter batches : Array(Columnar::RecordBatch)
+      getter batches : Array(Arrow::RecordBatch)
       getter profile : PlanProfile
       getter spans : Array(TraceSpan)
 
       def initialize(
-        @batches : Array(Columnar::RecordBatch),
+        @batches : Array(Arrow::RecordBatch),
         @profile : PlanProfile,
         @spans : Array(TraceSpan),
       )
@@ -185,7 +185,7 @@ module Querious
         trace_ctx = TraceContext.new(query_name: query_name, exporter: exporter)
         instrumented = TracingPhysicalOptimizerRule.instrument(root_plan, trace_ctx)
 
-        batches = [] of Columnar::RecordBatch
+        batches = [] of Arrow::RecordBatch
         total_rows = 0_i64
         total_bytes = 0_i64
 

@@ -1,6 +1,6 @@
 require "json"
 require "random/secure"
-require "querious-columnar"
+require "querious-common"
 require "querious-engine"
 
 require "./querious/tracing/metrics"

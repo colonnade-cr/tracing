@@ -1,4 +1,5 @@
-require "querious-columnar"
+require "sync"
+require "querious-common"
 require "querious-engine"
 
 module Querious
@@ -123,7 +124,7 @@ module Querious
       @spill_bytes = Atomic(Int64).new(0_i64)
       @partitions_executed = Atomic(Int32).new(0)
 
-      @part_mutex = Mutex.new
+      @part_mutex = Sync::Mutex.new
       @partition_metrics = Hash(Int32, PartitionMetrics).new
 
       def output_rows : Int64

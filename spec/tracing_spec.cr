@@ -1,14 +1,14 @@
 require "./spec_helper"
 
-private def make_checked_pool : Querious::Columnar::MemoryPool
-  Querious::Columnar::MemoryPool.new(max_cache_bytes: 0_i64)
+private def make_checked_pool : Arrow::MemoryPool
+  Arrow::MemoryPool.new(max_cache_bytes: 0_i64)
 end
 
 private class FailingExec < Querious::ExecutionPlan
-  getter schema : Querious::Columnar::Schema
+  getter schema : Arrow::Schema
   @fail_on_execute : Bool
 
-  def initialize(@schema : Querious::Columnar::Schema, @fail_on_execute : Bool = false)
+  def initialize(@schema : Arrow::Schema, @fail_on_execute : Bool = false)
   end
 
   def boundedness : Querious::Boundedness
@@ -29,9 +29,9 @@ private class FailingExec < Querious::ExecutionPlan
   end
 
   private class FailingStream < Querious::RecordBatchStream
-    getter schema : Querious::Columnar::Schema
+    getter schema : Arrow::Schema
 
-    def initialize(@schema : Querious::Columnar::Schema)
+    def initialize(@schema : Arrow::Schema)
     end
 
     def next_message : Querious::StreamMessage
@@ -50,37 +50,37 @@ describe Querious::Tracing do
     session = Querious::Session.new(runtime_env: env)
 
     # Orders table: 4 batches x 250 rows = 1,000 rows
-    orders_schema = Querious::Columnar::Schema.new([
-      Querious::Columnar::Field.new("order_id", Querious::Columnar::DataType.int64, nullable: false),
-      Querious::Columnar::Field.new("cust_id", Querious::Columnar::DataType.int64, nullable: false),
-      Querious::Columnar::Field.new("amount", Querious::Columnar::DataType.int64, nullable: false),
+    orders_schema = Arrow::Schema.new([
+      Arrow::Field.new("order_id", Arrow::DataType.int64, nullable: false),
+      Arrow::Field.new("cust_id", Arrow::DataType.int64, nullable: false),
+      Arrow::Field.new("amount", Arrow::DataType.int64, nullable: false),
     ])
-    order_batches = Array(Querious::Columnar::RecordBatch).new(4) do |b|
+    order_batches = Array(Arrow::RecordBatch).new(4) do |b|
       base = b.to_i64 * 250_i64
-      oids = Querious::Columnar::Int64Array.from_values(Array(Int64).new(250) { |i| base + i }, pool: pool)
-      cids = Querious::Columnar::Int64Array.from_values(Array(Int64).new(250) { |i| (base + i) % 10_i64 }, pool: pool)
-      amts = Querious::Columnar::Int64Array.from_values(Array(Int64).new(250) { |i| ((base + i) % 100_i64) + 1_i64 }, pool: pool)
-      Querious::Columnar::RecordBatch.new(
+      oids = Arrow::Int64Array.from_values(Array(Int64).new(250) { |i| base + i }, pool: pool)
+      cids = Arrow::Int64Array.from_values(Array(Int64).new(250) { |i| (base + i) % 10_i64 }, pool: pool)
+      amts = Arrow::Int64Array.from_values(Array(Int64).new(250) { |i| ((base + i) % 100_i64) + 1_i64 }, pool: pool)
+      Arrow::RecordBatch.new(
         orders_schema,
-        [oids.as(Querious::Columnar::ColumnArray), cids.as(Querious::Columnar::ColumnArray), amts.as(Querious::Columnar::ColumnArray)],
+        [oids.as(Arrow::ColumnArray), cids.as(Arrow::ColumnArray), amts.as(Arrow::ColumnArray)],
       )
     end
     orders_tbl = session.register_batches("orders", orders_schema, order_batches)
 
     # Customers table: 10 rows
-    cust_schema = Querious::Columnar::Schema.new([
-      Querious::Columnar::Field.new("id", Querious::Columnar::DataType.int64, nullable: false),
-      Querious::Columnar::Field.new("region", Querious::Columnar::DataType.utf8_view, nullable: false),
+    cust_schema = Arrow::Schema.new([
+      Arrow::Field.new("id", Arrow::DataType.int64, nullable: false),
+      Arrow::Field.new("region", Arrow::DataType.utf8_view, nullable: false),
     ])
-    c_ids = Querious::Columnar::Int64Array.from_values((0_i64...10_i64).to_a, pool: pool)
-    c_regs = Querious::Columnar::Utf8ViewArray.from_values(
+    c_ids = Arrow::Int64Array.from_values((0_i64...10_i64).to_a, pool: pool)
+    c_regs = Arrow::Utf8ViewArray.from_values(
       Array(String).new(10) { |i| i < 5 ? "us-east" : "eu-west" },
       pool: pool,
     )
     cust_tbl = session.register_batches(
       "customers",
       cust_schema,
-      [Querious::Columnar::RecordBatch.new(cust_schema, [c_ids.as(Querious::Columnar::ColumnArray), c_regs.as(Querious::Columnar::ColumnArray)])],
+      [Arrow::RecordBatch.new(cust_schema, [c_ids.as(Arrow::ColumnArray), c_regs.as(Arrow::ColumnArray)])],
     )
 
     begin
@@ -213,11 +213,11 @@ describe Querious::Tracing do
     env = Querious::RuntimeEnv.new(memory_pool: pool)
     session = Querious::Session.new(runtime_env: env)
 
-    schema = Querious::Columnar::Schema.new([
-      Querious::Columnar::Field.new("x", Querious::Columnar::DataType.int64, nullable: false),
+    schema = Arrow::Schema.new([
+      Arrow::Field.new("x", Arrow::DataType.int64, nullable: false),
     ])
-    col = Querious::Columnar::Int64Array.from_values([1_i64, 2_i64, 3_i64], pool: pool)
-    tbl = session.register_batches("nums", schema, [Querious::Columnar::RecordBatch.new(schema, [col.as(Querious::Columnar::ColumnArray)])])
+    col = Arrow::Int64Array.from_values([1_i64, 2_i64, 3_i64], pool: pool)
+    tbl = session.register_batches("nums", schema, [Arrow::RecordBatch.new(schema, [col.as(Arrow::ColumnArray)])])
 
     begin
       io = IO::Memory.new
@@ -253,8 +253,8 @@ describe Querious::Tracing do
   end
 
   it "captures error spans cleanly on operator failure during next_message and execute" do
-    schema = Querious::Columnar::Schema.new([
-      Querious::Columnar::Field.new("x", Querious::Columnar::DataType.int64, nullable: false),
+    schema = Arrow::Schema.new([
+      Arrow::Field.new("x", Arrow::DataType.int64, nullable: false),
     ])
 
     # 1. Failure inside next_message
@@ -284,14 +284,14 @@ describe Querious::Tracing do
     env = Querious::RuntimeEnv.default_parallel(memory_pool: pool, target_partitions: 4)
     session = Querious::Session.new(runtime_env: env)
 
-    schema = Querious::Columnar::Schema.new([
-      Querious::Columnar::Field.new("grp", Querious::Columnar::DataType.int64, nullable: false),
-      Querious::Columnar::Field.new("v", Querious::Columnar::DataType.int64, nullable: false),
+    schema = Arrow::Schema.new([
+      Arrow::Field.new("grp", Arrow::DataType.int64, nullable: false),
+      Arrow::Field.new("v", Arrow::DataType.int64, nullable: false),
     ])
-    batches = Array(Querious::Columnar::RecordBatch).new(8) do |b|
-      grps = Querious::Columnar::Int64Array.from_values(Array(Int64).new(500) { |i| ((b * 500 + i) % 8).to_i64 }, pool: pool)
-      vs = Querious::Columnar::Int64Array.from_values(Array(Int64).new(500) { |i| (i + 1).to_i64 }, pool: pool)
-      Querious::Columnar::RecordBatch.new(schema, [grps.as(Querious::Columnar::ColumnArray), vs.as(Querious::Columnar::ColumnArray)])
+    batches = Array(Arrow::RecordBatch).new(8) do |b|
+      grps = Arrow::Int64Array.from_values(Array(Int64).new(500) { |i| ((b * 500 + i) % 8).to_i64 }, pool: pool)
+      vs = Arrow::Int64Array.from_values(Array(Int64).new(500) { |i| (i + 1).to_i64 }, pool: pool)
+      Arrow::RecordBatch.new(schema, [grps.as(Arrow::ColumnArray), vs.as(Arrow::ColumnArray)])
     end
     tbl = session.register_batches("par_data", schema, batches)
 
@@ -344,12 +344,12 @@ describe Querious::Tracing do
     rule = Querious::Tracing::TracingPhysicalOptimizerRule.new(exporter: exp, query_name: "rule_test")
     session.physical_optimizer.add_rule(rule)
 
-    schema = Querious::Columnar::Schema.new([
-      Querious::Columnar::Field.new("id", Querious::Columnar::DataType.int64, nullable: false),
+    schema = Arrow::Schema.new([
+      Arrow::Field.new("id", Arrow::DataType.int64, nullable: false),
     ])
-    batches = Array(Querious::Columnar::RecordBatch).new(5) do |b|
-      ids = Querious::Columnar::Int64Array.from_values(Array(Int64).new(100) { |i| (b * 100 + i).to_i64 }, pool: pool)
-      Querious::Columnar::RecordBatch.new(schema, [ids.as(Querious::Columnar::ColumnArray)])
+    batches = Array(Arrow::RecordBatch).new(5) do |b|
+      ids = Arrow::Int64Array.from_values(Array(Int64).new(100) { |i| (b * 100 + i).to_i64 }, pool: pool)
+      Arrow::RecordBatch.new(schema, [ids.as(Arrow::ColumnArray)])
     end
     tbl = session.register_batches("lim_tbl", schema, batches)
 

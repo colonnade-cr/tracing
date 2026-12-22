@@ -97,19 +97,19 @@ end
 json_mode = ARGV.includes?("--json")
 results = [] of BenchResult
 sink = 0_i64
-pool = Querious::Columnar::MemoryPool.new
+pool = Arrow::MemoryPool.new
 
 # 1. Instrumented multi-operator SQL query (50k rows: Filter + Aggregate + Sort)
 env = Querious::RuntimeEnv.new(memory_pool: pool)
 session = Querious::Session.new(runtime_env: env)
-schema = Querious::Columnar::Schema.new([
-  Querious::Columnar::Field.new("grp", Querious::Columnar::DataType.int64, nullable: false),
-  Querious::Columnar::Field.new("val", Querious::Columnar::DataType.int64, nullable: false),
+schema = Arrow::Schema.new([
+  Arrow::Field.new("grp", Arrow::DataType.int64, nullable: false),
+  Arrow::Field.new("val", Arrow::DataType.int64, nullable: false),
 ])
-batches = Array(Querious::Columnar::RecordBatch).new(10) do |b|
-  grps = Querious::Columnar::Int64Array.from_values(Array(Int64).new(5_000) { |i| ((b * 5_000 + i) & 63).to_i64 }, pool: pool)
-  vals = Querious::Columnar::Int64Array.from_values(Array(Int64).new(5_000) { |i| (i % 1000).to_i64 }, pool: pool)
-  Querious::Columnar::RecordBatch.new(schema, [grps.as(Querious::Columnar::ColumnArray), vals.as(Querious::Columnar::ColumnArray)])
+batches = Array(Arrow::RecordBatch).new(10) do |b|
+  grps = Arrow::Int64Array.from_values(Array(Int64).new(5_000) { |i| ((b * 5_000 + i) & 63).to_i64 }, pool: pool)
+  vals = Arrow::Int64Array.from_values(Array(Int64).new(5_000) { |i| (i % 1000).to_i64 }, pool: pool)
+  Arrow::RecordBatch.new(schema, [grps.as(Arrow::ColumnArray), vals.as(Arrow::ColumnArray)])
 end
 tbl = session.register_batches("bench_events", schema, batches)
 

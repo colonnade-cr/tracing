@@ -13,8 +13,8 @@ crystal: '>= 1.22.0'
 license: MIT
 
 dependencies:
-  querious-columnar:
-    github: querious-cr/columnar
+  querious-common:
+    github: querious-cr/common
     branch: main
   querious-engine:
     github: querious-cr/engine
