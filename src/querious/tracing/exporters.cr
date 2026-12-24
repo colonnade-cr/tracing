@@ -19,13 +19,25 @@ module Querious
     # result.release
     # ```
     class PlanProfile
+      # W3C 32-hex-character trace ID shared across all spans in this query profile.
       getter trace_id : String
+
+      # Human-readable query name or SQL string associated with this profile.
       getter query_name : String
+
+      # Root node of the instrumented physical operator profile tree.
       getter root : OperatorProfileNode
+
+      # All `TraceSpan`s emitted during execution (root query span plus per-partition operator spans).
       getter spans : Array(TraceSpan)
+
+      # Total end-to-end wall-clock execution duration of the query in nanoseconds.
       getter total_wall_time_ns : Int64
+
+      # UTC Unix timestamp in nanoseconds when the traced query started.
       getter trace_start_unix_nano : Int64
 
+      # Creates a `PlanProfile` from the captured root operator tree, spans, and wall-clock timings.
       def initialize(
         @trace_id : String,
         @query_name : String,
@@ -36,6 +48,7 @@ module Querious
       )
       end
 
+      # Returns all `OperatorProfileNode`s in the profile tree flattened in pre-order.
       def all_nodes : Array(OperatorProfileNode)
         @root.flatten
       end

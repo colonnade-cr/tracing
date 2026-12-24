@@ -9,14 +9,28 @@ module Querious
     # Tree node capturing an instrumented operator's identity, span linkage,
     # live `OperatorMetrics`, and child operator nodes.
     class OperatorProfileNode
+      # Unique monotonically assigned node ID within the enclosing `TraceContext`.
       getter id : Int32
+
+      # First-line descriptive label of the physical operator (from `ExecutionPlan#describe`).
       getter name : String
+
+      # Short unqualified Crystal class name of the physical operator (e.g., `"FilterExec"`).
       getter operator_type : String
+
+      # Canonical 16-hex-character span ID for this operator (claimed by partition 0).
       getter span_id : String
+
+      # Span ID of the parent operator (or root query span), if any.
       getter parent_span_id : String?
+
+      # Aggregated thread-safe execution metrics across all partitions of this operator.
       getter metrics : OperatorMetrics
+
+      # Direct child `OperatorProfileNode`s feeding input into this operator.
       getter children : Array(OperatorProfileNode)
 
+      # Creates a new `OperatorProfileNode` with its identity, span linkage, metrics, and children.
       def initialize(
         @id : Int32,
         @name : String,
@@ -52,13 +66,33 @@ module Querious
     # Shared per-query tracing context holding the W3C `trace_id`, root query
     # `span_id`, optional `SpanExporter`, collected `TraceSpan`s, and root
     # `OperatorProfileNode`. Thread-safe across parallel partitions.
+    #
+    # ```
+    # exporter = Querious::Tracing::InMemorySpanExporter.new
+    # ctx = Querious::Tracing::TraceContext.new(query_name: "SELECT 1", exporter: exporter)
+    # ctx.finish_root_span(status_ok: true, output_rows: 1_i64)
+    # exporter.size # => 1
+    # ```
     class TraceContext
+      # W3C 32-hex-character trace ID shared by all spans emitted under this context.
       getter trace_id : String
+
+      # 16-hex-character span ID of the root query span.
       getter root_span_id : String
+
+      # Human-readable label or SQL text for the traced query.
       getter query_name : String
+
+      # Optional `SpanExporter` receiving each emitted span in real time.
       getter exporter : SpanExporter?
+
+      # UTC Unix epoch start timestamp in nanoseconds.
       getter start_time_unix_nano : Int64
+
+      # Monotonic `Time::Instant` captured when this trace context was created.
       getter start_instant : Time::Instant
+
+      # Root `OperatorProfileNode` populated when an `ExecutionPlan` tree is instrumented.
       property root_node : OperatorProfileNode?
 
       @mutex = Sync::Mutex.new
@@ -67,6 +101,8 @@ module Querious
       @root_finished = Atomic(Bool).new(false)
       @end_time_unix_nano : Int64? = nil
 
+      # Creates a new `TraceContext`, generating fresh W3C `trace_id` and `root_span_id`
+      # values unless explicitly provided.
       def initialize(
         @query_name : String = "query",
         @exporter : SpanExporter? = nil,
@@ -77,19 +113,24 @@ module Querious
         @start_instant = Time.instant
       end
 
+      # Atomically allocates and returns the next unique operator profile node ID.
       def next_node_id : Int32
         @next_node_id.add(1)
       end
 
+      # Records `span` in this context and forwards it to the configured `exporter`, if any.
       def emit_span(span : TraceSpan) : Nil
         @mutex.synchronize { @spans << span }
         @exporter.try(&.export(span))
       end
 
+      # Returns a snapshot copy of all `TraceSpan`s emitted so far.
       def spans : Array(TraceSpan)
         @mutex.synchronize { @spans.dup }
       end
 
+      # Returns elapsed wall-clock time in nanoseconds since context creation
+      # (frozen once `#finish_root_span` is called).
       def wall_time_ns : Int64
         if end_ns = @mutex.synchronize { @end_time_unix_nano }
           d = end_ns - @start_time_unix_nano
@@ -138,6 +179,8 @@ module Querious
         span
       end
 
+      # Builds a `PlanProfile` from the instrumented `root_node` and collected spans.
+      # Raises `ExecutionError` if no root operator has been attached yet.
       def build_profile : PlanProfile
         root = @root_node || raise ExecutionError.new("TraceContext has no instrumented root operator")
         PlanProfile.new(
@@ -158,13 +201,26 @@ module Querious
     # `required_input_ordering`, `children`, `with_new_children`) while measuring
     # per-pull compute time, first-batch latency, rows/batches/bytes, spill bytes,
     # and emitting OpenTelemetry-compatible `TraceSpan`s per operator partition.
+    #
+    # ```
+    # ctx = Querious::Tracing::TraceContext.new(query_name: "scan")
+    # instrumented = Querious::Tracing::TracingPhysicalOptimizerRule.instrument(plan, ctx)
+    # instrumented.metrics.output_rows
+    # ```
     class InstrumentedExec < ExecutionPlan
+      # Wrapped underlying physical `ExecutionPlan`.
       getter inner : ExecutionPlan
+
+      # Profile tree node collecting metrics and span linkage for `inner`.
       getter profile_node : OperatorProfileNode
+
+      # Shared per-query `TraceContext` receiving spans emitted by this operator.
       getter trace_context : TraceContext
 
       @primary_span_claimed = Atomic(Bool).new(false)
 
+      # Wraps `inner` with metric collection and span emission bound to `profile_node`
+      # and `trace_context`.
       def initialize(
         @inner : ExecutionPlan,
         @profile_node : OperatorProfileNode,
@@ -172,66 +228,81 @@ module Querious
       )
       end
 
+      # Returns the live `OperatorMetrics` for this instrumented operator.
       def metrics : OperatorMetrics
         @profile_node.metrics
       end
 
+      # Returns the short operator class name (e.g., `"HashAggregateExec"`).
       def operator_type : String
         @profile_node.operator_type
       end
 
+      # Delegates output `Arrow::Schema` to the wrapped plan.
       def schema : Arrow::Schema
         @inner.schema
       end
 
+      # Delegates stream `Boundedness` to the wrapped plan.
       def boundedness : Boundedness
         @inner.boundedness
       end
 
+      # Returns `true` if the wrapped plan produces an unbounded stream.
       def unbounded? : Bool
         @inner.boundedness.unbounded?
       end
 
+      # Delegates `output_partitioning` to the wrapped plan.
       def output_partitioning : Partitioning
         @inner.output_partitioning
       end
 
+      # Delegates `output_ordering` to the wrapped plan.
       def output_ordering : Array(Physical::PhysicalSortExpr)?
         @inner.output_ordering
       end
 
+      # Delegates `required_input_distribution` to the wrapped plan.
       def required_input_distribution : Array(Distribution)
         @inner.required_input_distribution
       end
 
+      # Delegates `required_input_ordering` to the wrapped plan.
       def required_input_ordering : Array(Array(Physical::PhysicalSortExpr)?)
         @inner.required_input_ordering
       end
 
+      # Delegates `TableStatistics` to the wrapped plan.
       def statistics : TableStatistics?
         @inner.statistics
       end
 
+      # Delegates estimated output row count to the wrapped plan.
       def estimated_row_count : Int64?
         @inner.estimated_row_count
       end
 
+      # Propagates `target_partitions` to the wrapped plan while keeping instrumentation intact.
       def with_target_partitions(target_partitions : Int32) : ExecutionPlan
         updated = @inner.with_target_partitions(target_partitions)
         return self if updated.same?(@inner)
         InstrumentedExec.new(updated, @profile_node, @trace_context)
       end
 
+      # Propagates `soft_limit_hint` to the wrapped plan while keeping instrumentation intact.
       def with_soft_limit_hint(limit : Int64) : ExecutionPlan
         updated = @inner.with_soft_limit_hint(limit)
         return self if updated.same?(@inner)
         InstrumentedExec.new(updated, @profile_node, @trace_context)
       end
 
+      # Returns the direct child plans of the wrapped operator.
       def children : Array(ExecutionPlan)
         @inner.children
       end
 
+      # Rebuilds the wrapped operator with `children` and updates `profile_node`'s child links.
       def with_new_children(children : Array(ExecutionPlan)) : ExecutionPlan
         return self if children.empty? && @inner.children.empty?
         updated_inner = @inner.with_new_children(children)
@@ -253,6 +324,8 @@ module Querious
         InstrumentedExec.new(updated_inner, updated_node, @trace_context)
       end
 
+      # Executes `partition` of the wrapped plan, returning an instrumented `RecordBatchStream`
+      # that tracks compute time, rows, bytes, spill bytes, and emits a `TraceSpan` on completion.
       def execute(partition : Int32, context : TaskContext) : RecordBatchStream
         pm = @profile_node.metrics.register_partition(partition)
         # Partition 0 claims the node's canonical span_id so child operators'
@@ -289,10 +362,12 @@ module Querious
         )
       end
 
+      # Delegates physical plan formatting to the wrapped plan.
       def describe(io : IO, indent : Int32 = 0) : Nil
         @inner.describe(io, indent)
       end
 
+      # Extracts the unqualified short class name of `plan` (e.g., `"SortExec"`).
       def self.short_operator_type(plan : ExecutionPlan) : String
         full = plan.class.name
         if idx = full.rindex("::")
@@ -302,6 +377,8 @@ module Querious
         end
       end
 
+      # Returns the first non-empty line produced by `plan.describe`, falling back to
+      # `.short_operator_type(plan)`.
       def self.first_describe_line(plan : ExecutionPlan) : String
         raw = String.build { |io| plan.describe(io, 0) }
         raw.each_line do |line|

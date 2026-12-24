@@ -4,22 +4,30 @@ require "sync"
 
 module Querious
   module Tracing
+    # Scalar value types permitted as OpenTelemetry span attributes.
     alias AttributeValue = String | Int64 | Float64 | Bool
 
     # Fast thread-safe W3C Trace Context / OpenTelemetry ID generator.
     # Produces non-zero 32-hex-char `trace_id` (128-bit) and 16-hex-char `span_id` (64-bit).
+    #
+    # ```
+    # trace_id = Querious::Tracing::IdGenerator.next_trace_id # => 32 lowercase hex chars
+    # span_id = Querious::Tracing::IdGenerator.next_span_id   # => 16 lowercase hex chars
+    # ```
     module IdGenerator
       extend self
 
       @@mutex = Sync::Mutex.new
       @@rng : Random::PCG32? = nil
 
+      # Generates a non-zero 128-bit W3C trace ID formatted as 32 lowercase hex characters.
       def next_trace_id : String
         hi, lo = next_u64_pair
         lo = 1_u64 if hi == 0_u64 && lo == 0_u64
         sprintf("%016x%016x", hi, lo)
       end
 
+      # Generates a non-zero 64-bit W3C span ID formatted as 16 lowercase hex characters.
       def next_span_id : String
         v = next_u64
         v = 1_u64 if v == 0_u64
@@ -51,25 +59,64 @@ module Querious
     end
 
     # OpenTelemetry-compatible query execution span.
+    #
+    # ```
+    # span = Querious::Tracing::TraceSpan.new(
+    #   trace_id: Querious::Tracing::IdGenerator.next_trace_id,
+    #   span_id: Querious::Tracing::IdGenerator.next_span_id,
+    #   parent_span_id: nil,
+    #   name: "FilterExec",
+    #   operator_type: "FilterExec",
+    #   partition: 0,
+    #   start_time_unix_nano: 1_000_000_i64,
+    #   end_time_unix_nano: 2_500_000_i64,
+    # )
+    # span.duration_ns # => 1_500_000
+    # ```
     struct TraceSpan
-      # OTLP SpanKind::SPAN_KIND_INTERNAL = 1
+      # OTLP `SpanKind::SPAN_KIND_INTERNAL` (`1`).
       SPAN_KIND_INTERNAL = 1
-      # OTLP StatusCode: UNSET=0, OK=1, ERROR=2
-      STATUS_CODE_OK    = 1
+
+      # OTLP `StatusCode::STATUS_CODE_OK` (`1`).
+      STATUS_CODE_OK = 1
+
+      # OTLP `StatusCode::STATUS_CODE_ERROR` (`2`).
       STATUS_CODE_ERROR = 2
 
+      # W3C 32-hex-character trace ID.
       getter trace_id : String
+
+      # W3C 16-hex-character span ID.
       getter span_id : String
+
+      # Parent span ID, or `nil` for the root query span.
       getter parent_span_id : String?
+
+      # Display name of the span (operator type or query name).
       getter name : String
+
+      # Short physical operator type (or `"Query"` for the root span).
       getter operator_type : String
+
+      # Zero-based execution partition index for this span.
       getter partition : Int32
+
+      # UTC Unix epoch start timestamp in nanoseconds.
       getter start_time_unix_nano : Int64
+
+      # UTC Unix epoch end timestamp in nanoseconds.
       getter end_time_unix_nano : Int64
+
+      # Structured span attributes (rows, batches, bytes, compute time, etc.).
       getter attributes : Hash(String, AttributeValue)
+
+      # Returns `true` when the span completed without error.
       getter? status_ok : Bool
+
+      # Error description when `#status_ok?` is `false`, or `nil` otherwise.
       getter error_message : String?
 
+      # Creates a new `TraceSpan` representing an executed query or operator partition.
       def initialize(
         @trace_id : String,
         @span_id : String,
@@ -85,6 +132,8 @@ module Querious
       )
       end
 
+      # Returns elapsed span duration in nanoseconds (`end_time_unix_nano - start_time_unix_nano`),
+      # clamped to a minimum of `0`.
       def duration_ns : Int64
         d = @end_time_unix_nano - @start_time_unix_nano
         d < 0_i64 ? 0_i64 : d
@@ -123,6 +172,7 @@ module Querious
         end
       end
 
+      # Returns this span serialized as an OTLP/JSON string.
       def to_otlp_json : String
         to_json
       end
@@ -195,39 +245,54 @@ module Querious
 
     # Pluggable span exporter interface.
     module SpanExporter
+      # Exports a single completed `TraceSpan`.
       abstract def export(span : TraceSpan) : Nil
 
+      # Exports a batch of completed `TraceSpan`s by delegating each to `#export`.
       def export_batch(spans : Array(TraceSpan)) : Nil
         spans.each { |s| export(s) }
       end
 
+      # Flushes any buffered spans to the underlying sink.
       def flush : Nil
       end
     end
 
     # Thread-safe in-memory span collector for tests, profiling, and inspection.
+    #
+    # ```
+    # exporter = Querious::Tracing::InMemorySpanExporter.new
+    # result = Querious::Tracing::QueryProfiler.profile(session, "SELECT 1", exporter: exporter)
+    # exporter.size # => >= 2
+    # result.release
+    # ```
     class InMemorySpanExporter
       include SpanExporter
 
       @mutex = Sync::Mutex.new
       @spans = [] of TraceSpan
 
+      # Appends `span` to the in-memory collection.
       def export(span : TraceSpan) : Nil
         @mutex.synchronize { @spans << span }
       end
 
+      # Returns a snapshot copy of all collected `TraceSpan`s.
       def spans : Array(TraceSpan)
         @mutex.synchronize { @spans.dup }
       end
 
+      # Returns the number of spans currently collected.
       def size : Int32
         @mutex.synchronize { @spans.size }
       end
 
+      # Removes all collected spans from memory.
       def clear : Nil
         @mutex.synchronize { @spans.clear }
       end
 
+      # Serializes all collected spans as an OTLP `ExportTraceServiceRequest` JSON string.
       def to_otlp_json(service_name : String = "querious") : String
         TraceSpan.otlp_resource_spans_json(spans, service_name: service_name)
       end
@@ -235,6 +300,11 @@ module Querious
 
     # Thread-safe JSON Lines exporter writing one OTLP-compatible span JSON
     # object per line to any `IO`.
+    #
+    # ```
+    # io = IO::Memory.new
+    # exporter = Querious::Tracing::JsonlSpanExporter.new(io, auto_flush: true)
+    # ```
     class JsonlSpanExporter
       include SpanExporter
 
@@ -242,9 +312,11 @@ module Querious
       @mutex = Sync::Mutex.new
       @auto_flush : Bool
 
+      # Creates a JSONL exporter targeting `io`; when `auto_flush` is `true`, flushes after every span.
       def initialize(@io : IO, @auto_flush : Bool = false)
       end
 
+      # Serializes `span` as OTLP JSON and writes a single newline-terminated line to `@io`.
       def export(span : TraceSpan) : Nil
         line = span.to_json
         @mutex.synchronize do
@@ -253,6 +325,7 @@ module Querious
         end
       end
 
+      # Flushes the underlying `IO`.
       def flush : Nil
         @mutex.synchronize { @io.flush }
       end
@@ -273,10 +346,13 @@ module Querious
       @mutex = Sync::Mutex.new
       @synchronized : Bool
 
+      # Creates a callback exporter invoking `block` for each exported span.
+      # When `synchronized` is `true` (default), invocations are serialized with a mutex.
       def initialize(@synchronized : Bool = true, &block : TraceSpan -> Nil)
         @callback = block
       end
 
+      # Invokes the registered callback with `span`.
       def export(span : TraceSpan) : Nil
         if @synchronized
           @mutex.synchronize { @callback.call(span) }

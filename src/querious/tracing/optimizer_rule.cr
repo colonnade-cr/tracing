@@ -10,15 +10,30 @@ module Querious
     # `PhysicalOptimizerRule` that instruments an entire `ExecutionPlan` tree
     # under a shared `TraceContext`, capturing per-operator metrics and emitting
     # OpenTelemetry-compatible `TraceSpan`s.
+    #
+    # ```
+    # exporter = Querious::Tracing::InMemorySpanExporter.new
+    # rule = Querious::Tracing::TracingPhysicalOptimizerRule.new(
+    #   exporter: exporter,
+    #   query_name: "monthly_revenue",
+    # )
+    # ```
     class TracingPhysicalOptimizerRule
       include Querious::PhysicalOptimizerRule
 
+      # Optional `SpanExporter` wired into newly created `TraceContext`s.
       getter exporter : SpanExporter?
+
+      # Query label assigned to newly created `TraceContext`s.
       getter query_name : String
+
+      # Most recent `TraceContext` created or reused by `#optimize`.
       getter last_trace_context : TraceContext?
 
       @explicit_context : TraceContext?
 
+      # Creates a tracing physical optimizer rule with an optional `exporter`,
+      # `query_name`, or pre-constructed `trace_context`.
       def initialize(
         @exporter : SpanExporter? = nil,
         @query_name : String = "query",
@@ -27,10 +42,12 @@ module Querious
         @explicit_context = trace_context
       end
 
+      # Returns the optimizer rule name (`"tracing"`).
       def name : String
         "tracing"
       end
 
+      # Rewrites `plan` so every operator in the tree is wrapped with `InstrumentedExec`.
       def optimize(plan : ExecutionPlan, config : PhysicalOptimizerConfig) : ExecutionPlan
         ctx = @explicit_context || TraceContext.new(query_name: @query_name, exporter: @exporter)
         @last_trace_context = ctx
@@ -51,6 +68,7 @@ module Querious
         wrapped
       end
 
+      # :nodoc:
       protected def instrument_tree(
         plan : ExecutionPlan,
         ctx : TraceContext,
@@ -100,10 +118,16 @@ module Querious
     # Result returned by `QueryProfiler.profile`, owning collected `RecordBatch`es
     # alongside the `PlanProfile` and all emitted `TraceSpan`s.
     struct ProfileResult
+      # Collected output `Arrow::RecordBatch`es produced by the profiled query.
       getter batches : Array(Arrow::RecordBatch)
+
+      # Captured `PlanProfile` containing the operator tree, metrics, and export helpers.
       getter profile : PlanProfile
+
+      # All `TraceSpan`s emitted during execution of the profiled query.
       getter spans : Array(TraceSpan)
 
+      # Creates a `ProfileResult` bundling output batches, execution profile, and spans.
       def initialize(
         @batches : Array(Arrow::RecordBatch),
         @profile : PlanProfile,
@@ -111,6 +135,7 @@ module Querious
       )
       end
 
+      # Releases all Arrow buffers held by `#batches` and clears the batch array.
       def release : Nil
         @batches.each(&.release)
         @batches.clear

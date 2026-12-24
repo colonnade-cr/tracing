@@ -30,6 +30,7 @@ module Querious
   # result.release
   # ```
   module Tracing
+    # Current semantic version of the `querious-tracing` shard.
     VERSION = "0.1.0"
   end
 end
