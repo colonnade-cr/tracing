@@ -91,7 +91,7 @@ module Querious
       end
 
       # Serializes this span in OTLP/JSON Span format (compatible with OpenTelemetry
-      # Collector JSON receivers and sequins-pro trace ingestion).
+      # Collector JSON receivers and downstream OTLP trace stores).
       def to_json(json : JSON::Builder) : Nil
         json.object do
           json.field "traceId", @trace_id
@@ -259,7 +259,13 @@ module Querious
     end
 
     # Callback-based exporter making it trivial to stream spans directly into
-    # external sinks (e.g., `sequins-pro`'s `traces` table).
+    # external sinks or downstream trace stores.
+    #
+    # ```
+    # exporter = Querious::Tracing::CallbackSpanExporter.new do |span|
+    #   puts "#{span.name}: #{span.duration_ns}ns"
+    # end
+    # ```
     class CallbackSpanExporter
       include SpanExporter
 

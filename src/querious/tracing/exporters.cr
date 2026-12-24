@@ -8,6 +8,16 @@ module Querious
     # Captured execution profile tree for a traced query plan, supporting
     # `EXPLAIN ANALYZE`, Graphviz DOT, Mermaid, Chrome Trace JSON (Perfetto),
     # and Brendan Gregg Folded Flamegraph export formats.
+    #
+    # ```
+    # result = Querious::Tracing::QueryProfiler.profile(session, "SELECT 1 AS x")
+    # puts result.profile.explain_analyze
+    # puts result.profile.to_dot
+    # puts result.profile.to_mermaid
+    # puts result.profile.to_chrome_trace_json
+    # puts result.profile.to_folded_flamegraph
+    # result.release
+    # ```
     class PlanProfile
       getter trace_id : String
       getter query_name : String

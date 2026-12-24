@@ -120,6 +120,14 @@ module Querious
     # High-level convenience profiler for executing a SQL query, `LogicalPlan`,
     # `LogicalPlanBuilder`, or `ExecutionPlan` with full operator instrumentation
     # and OpenTelemetry span capture.
+    #
+    # ```
+    # session = Querious::Session.new
+    # result = Querious::Tracing::QueryProfiler.profile(session, "SELECT 42 AS answer")
+    # puts result.profile.explain_analyze
+    # puts result.profile.to_folded_flamegraph
+    # result.release
+    # ```
     module QueryProfiler
       extend self
 
