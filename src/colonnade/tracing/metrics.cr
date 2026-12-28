@@ -1,8 +1,8 @@
 require "sync"
-require "querious-common"
-require "querious-engine"
+require "colonnade-common"
+require "colonnade-engine"
 
-module Querious
+module Colonnade
   module Tracing
     # Computes exact elapsed nanoseconds since monotonic `start` without float loss.
     @[AlwaysInline]
@@ -136,7 +136,7 @@ module Querious
     # Thread-safe atomic per-operator and per-partition execution metrics.
     #
     # ```
-    # metrics = Querious::Tracing::OperatorMetrics.new
+    # metrics = Colonnade::Tracing::OperatorMetrics.new
     # pm = metrics.register_partition(0)
     # metrics.record_batch(1000_i64, 16_384_i64, 250_000_i64, pm)
     # metrics.add_elapsed_compute_ns(1_000_000_i64, pm)

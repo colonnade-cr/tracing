@@ -1,15 +1,15 @@
 require "json"
 require "random/secure"
-require "querious-common"
-require "querious-engine"
+require "colonnade-common"
+require "colonnade-engine"
 
-require "./querious/tracing/metrics"
-require "./querious/tracing/span"
-require "./querious/tracing/instrumented_exec"
-require "./querious/tracing/exporters"
-require "./querious/tracing/optimizer_rule"
+require "./colonnade/tracing/metrics"
+require "./colonnade/tracing/span"
+require "./colonnade/tracing/instrumented_exec"
+require "./colonnade/tracing/exporters"
+require "./colonnade/tracing/optimizer_rule"
 
-module Querious
+module Colonnade
   # Transparent `ExecutionPlan` instrumentation, OpenTelemetry-compatible span
   # capture (`TraceSpan`, `SpanExporter`), thread-safe per-operator &
   # per-partition metrics (`OperatorMetrics`, `PartitionMetrics`), and 5
@@ -17,11 +17,11 @@ module Querious
   # Chrome Trace JSON / Perfetto, and Folded Flamegraph).
   #
   # ```
-  # require "querious-tracing"
+  # require "colonnade-tracing"
   #
-  # session = Querious::Session.new
-  # exporter = Querious::Tracing::InMemorySpanExporter.new
-  # result = Querious::Tracing::QueryProfiler.profile(
+  # session = Colonnade::Session.new
+  # exporter = Colonnade::Tracing::InMemorySpanExporter.new
+  # result = Colonnade::Tracing::QueryProfiler.profile(
   #   session,
   #   "SELECT 1 + 2 AS total",
   #   exporter: exporter,
@@ -30,7 +30,7 @@ module Querious
   # result.release
   # ```
   module Tracing
-    # Current semantic version of the `querious-tracing` shard.
+    # Current semantic version of the `colonnade-tracing` shard.
     VERSION = "0.1.0"
   end
 end
