@@ -3,14 +3,14 @@ require "./metrics"
 require "./span"
 require "./instrumented_exec"
 
-module Querious
+module Colonnade
   module Tracing
     # Captured execution profile tree for a traced query plan, supporting
     # `EXPLAIN ANALYZE`, Graphviz DOT, Mermaid, Chrome Trace JSON (Perfetto),
     # and Brendan Gregg Folded Flamegraph export formats.
     #
     # ```
-    # result = Querious::Tracing::QueryProfiler.profile(session, "SELECT 1 AS x")
+    # result = Colonnade::Tracing::QueryProfiler.profile(session, "SELECT 1 AS x")
     # puts result.profile.explain_analyze
     # puts result.profile.to_dot
     # puts result.profile.to_mermaid
@@ -75,7 +75,7 @@ module Querious
       def to_dot : String
         denom = Math.max(1_i64, total_compute_ns)
         String.build do |io|
-          io << "digraph querious_plan {\n"
+          io << "digraph colonnade_plan {\n"
           io << "  rankdir=TB;\n"
           io << "  node [shape=box, style=\"rounded,filled\", fontname=\"Helvetica\", fontsize=10];\n"
           write_dot_node(io, @root, denom)
@@ -111,7 +111,7 @@ module Querious
                   dur_us = Math.max(1_i64, span.duration_ns // 1_000_i64)
                   json.object do
                     json.field "name", span.name
-                    json.field "cat", "querious.operator"
+                    json.field "cat", "colonnade.operator"
                     json.field "ph", "X"
                     json.field "ts", ts_us
                     json.field "dur", dur_us

@@ -1,8 +1,8 @@
-# querious-tracing
+# colonnade-tracing
 
-`ExecutionPlan` instrumentation, OpenTelemetry-compatible span & operator metrics capture, `EXPLAIN ANALYZE`, Graphviz DOT, Mermaid, Chrome Trace JSON (Perfetto), and Brendan Gregg Folded Flamegraph exporters for the [Querious](https://github.com/querious-cr/querious) query engine.
+`ExecutionPlan` instrumentation, OpenTelemetry-compatible span & operator metrics capture, `EXPLAIN ANALYZE`, Graphviz DOT, Mermaid, Chrome Trace JSON (Perfetto), and Brendan Gregg Folded Flamegraph exporters for the [Colonnade](https://github.com/colonnade-cr/colonnade) query engine.
 
-Built on [`querious-cr/common`](https://github.com/querious-cr/common) and [`querious-cr/engine`](https://github.com/querious-cr/engine).
+Built on [`colonnade-cr/common`](https://github.com/colonnade-cr/common) and [`colonnade-cr/engine`](https://github.com/colonnade-cr/engine).
 
 ## Features
 
@@ -27,17 +27,17 @@ Add this to your application's `shard.yml`:
 
 ```yaml
 dependencies:
-  querious-tracing:
-    github: querious-cr/tracing
+  colonnade-tracing:
+    github: colonnade-cr/tracing
     branch: main
 ```
 
 ## Usage
 
 ```crystal
-require "querious-tracing"
+require "colonnade-tracing"
 
-session = Querious::Session.new
+session = Colonnade::Session.new
 pool = session.memory_pool
 
 schema = Arrow::Schema.new([
@@ -50,8 +50,8 @@ batch = Arrow::RecordBatch.new(schema, [
 ] of Arrow::ColumnArray)
 table = session.register_batches("events", schema, [batch])
 
-exporter = Querious::Tracing::InMemorySpanExporter.new
-result = Querious::Tracing::QueryProfiler.profile(
+exporter = Colonnade::Tracing::InMemorySpanExporter.new
+result = Colonnade::Tracing::QueryProfiler.profile(
   session,
   "SELECT event, latency_ms FROM events ORDER BY latency_ms DESC",
   exporter: exporter,

@@ -1,25 +1,25 @@
-require "querious-common"
-require "querious-engine"
+require "colonnade-common"
+require "colonnade-engine"
 require "./metrics"
 require "./span"
 require "./instrumented_exec"
 require "./exporters"
 
-module Querious
+module Colonnade
   module Tracing
     # `PhysicalOptimizerRule` that instruments an entire `ExecutionPlan` tree
     # under a shared `TraceContext`, capturing per-operator metrics and emitting
     # OpenTelemetry-compatible `TraceSpan`s.
     #
     # ```
-    # exporter = Querious::Tracing::InMemorySpanExporter.new
-    # rule = Querious::Tracing::TracingPhysicalOptimizerRule.new(
+    # exporter = Colonnade::Tracing::InMemorySpanExporter.new
+    # rule = Colonnade::Tracing::TracingPhysicalOptimizerRule.new(
     #   exporter: exporter,
     #   query_name: "monthly_revenue",
     # )
     # ```
     class TracingPhysicalOptimizerRule
-      include Querious::PhysicalOptimizerRule
+      include Colonnade::PhysicalOptimizerRule
 
       # Optional `SpanExporter` wired into newly created `TraceContext`s.
       getter exporter : SpanExporter?
@@ -147,8 +147,8 @@ module Querious
     # and OpenTelemetry span capture.
     #
     # ```
-    # session = Querious::Session.new
-    # result = Querious::Tracing::QueryProfiler.profile(session, "SELECT 42 AS answer")
+    # session = Colonnade::Session.new
+    # result = Colonnade::Tracing::QueryProfiler.profile(session, "SELECT 42 AS answer")
     # puts result.profile.explain_analyze
     # puts result.profile.to_folded_flamegraph
     # result.release

@@ -1,4 +1,4 @@
-name: querious-tracing
+name: colonnade-tracing
 version: 0.1.0
 
 authors:
@@ -7,15 +7,15 @@ authors:
 description: |
   ExecutionPlan instrumentation, OpenTelemetry-compatible span & operator
   metrics capture, EXPLAIN ANALYZE, Graphviz DOT, Mermaid, Chrome Trace JSON,
-  and Folded Flamegraph exporters for Querious.
+  and Folded Flamegraph exporters for Colonnade.
 
 crystal: '>= 1.22.0'
 license: MIT
 
 dependencies:
-  querious-common:
-    github: querious-cr/common
+  colonnade-common:
+    github: colonnade-cr/common
     branch: main
-  querious-engine:
-    github: querious-cr/engine
+  colonnade-engine:
+    github: colonnade-cr/engine
     branch: main

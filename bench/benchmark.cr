@@ -1,5 +1,5 @@
 require "json"
-require "../src/querious-tracing"
+require "../src/colonnade-tracing"
 
 private struct BenchResult
   include JSON::Serializable
@@ -100,8 +100,8 @@ sink = 0_i64
 pool = Arrow::MemoryPool.new
 
 # 1. Instrumented multi-operator SQL query (50k rows: Filter + Aggregate + Sort)
-env = Querious::RuntimeEnv.new(memory_pool: pool)
-session = Querious::Session.new(runtime_env: env)
+env = Colonnade::RuntimeEnv.new(memory_pool: pool)
+session = Colonnade::Session.new(runtime_env: env)
 schema = Arrow::Schema.new([
   Arrow::Field.new("grp", Arrow::DataType.int64, nullable: false),
   Arrow::Field.new("val", Arrow::DataType.int64, nullable: false),
@@ -114,10 +114,10 @@ end
 tbl = session.register_batches("bench_events", schema, batches)
 
 sql = "SELECT grp, COUNT(*), SUM(val) FROM bench_events WHERE val > 250 GROUP BY grp ORDER BY grp"
-last_profile : Querious::Tracing::PlanProfile? = nil
+last_profile : Colonnade::Tracing::PlanProfile? = nil
 
 results << run_bench("profile_sql_50k_rows", 50_000_i64, "rows/s", warmup: 2, iterations: 10) do
-  res = Querious::Tracing::QueryProfiler.profile(session, sql)
+  res = Colonnade::Tracing::QueryProfiler.profile(session, sql)
   last_profile = res.profile
   sink &+= res.spans.size.to_i64
   res.release
@@ -150,4 +150,4 @@ end
 tbl.release
 
 raise "unreachable" if sink == -1_i64
-print_report(BenchReport.new("querious-tracing", results), json_mode)
+print_report(BenchReport.new("colonnade-tracing", results), json_mode)

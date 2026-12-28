@@ -4,23 +4,23 @@ private def make_checked_pool : Arrow::MemoryPool
   Arrow::MemoryPool.new(max_cache_bytes: 0_i64)
 end
 
-private class FailingExec < Querious::ExecutionPlan
+private class FailingExec < Colonnade::ExecutionPlan
   getter schema : Arrow::Schema
   @fail_on_execute : Bool
 
   def initialize(@schema : Arrow::Schema, @fail_on_execute : Bool = false)
   end
 
-  def boundedness : Querious::Boundedness
-    Querious::Boundedness::Bounded
+  def boundedness : Colonnade::Boundedness
+    Colonnade::Boundedness::Bounded
   end
 
-  def children : Array(Querious::ExecutionPlan)
-    [] of Querious::ExecutionPlan
+  def children : Array(Colonnade::ExecutionPlan)
+    [] of Colonnade::ExecutionPlan
   end
 
-  def execute(partition : Int32, context : Querious::TaskContext) : Querious::RecordBatchStream
-    raise Querious::ExecutionError.new("boom on execute") if @fail_on_execute
+  def execute(partition : Int32, context : Colonnade::TaskContext) : Colonnade::RecordBatchStream
+    raise Colonnade::ExecutionError.new("boom on execute") if @fail_on_execute
     FailingStream.new(@schema)
   end
 
@@ -28,14 +28,14 @@ private class FailingExec < Querious::ExecutionPlan
     write_line(io, indent, "FailingExec")
   end
 
-  private class FailingStream < Querious::RecordBatchStream
+  private class FailingStream < Colonnade::RecordBatchStream
     getter schema : Arrow::Schema
 
     def initialize(@schema : Arrow::Schema)
     end
 
-    def next_message : Querious::StreamMessage
-      raise Querious::ExecutionError.new("boom on next_message")
+    def next_message : Colonnade::StreamMessage
+      raise Colonnade::ExecutionError.new("boom on next_message")
     end
 
     def close : Nil
@@ -43,11 +43,11 @@ private class FailingExec < Querious::ExecutionPlan
   end
 end
 
-describe Querious::Tracing do
+describe Colonnade::Tracing do
   it "profiles a multi-operator SQL query (Filter + HashJoin + HashAggregate + Sort) with exact counts, span linkage, and all 5 exporters" do
     pool = make_checked_pool
-    env = Querious::RuntimeEnv.new(memory_pool: pool)
-    session = Querious::Session.new(runtime_env: env)
+    env = Colonnade::RuntimeEnv.new(memory_pool: pool)
+    session = Colonnade::Session.new(runtime_env: env)
 
     # Orders table: 4 batches x 250 rows = 1,000 rows
     orders_schema = Arrow::Schema.new([
@@ -84,7 +84,7 @@ describe Querious::Tracing do
     )
 
     begin
-      mem_exp = Querious::Tracing::InMemorySpanExporter.new
+      mem_exp = Colonnade::Tracing::InMemorySpanExporter.new
       sql = <<-SQL
         SELECT c.region, COUNT(*) AS cnt, SUM(o.amount) AS total
         FROM orders o
@@ -94,7 +94,7 @@ describe Querious::Tracing do
         ORDER BY region
       SQL
 
-      res = Querious::Tracing::QueryProfiler.profile(session, sql, exporter: mem_exp, query_name: "regional_sales")
+      res = Colonnade::Tracing::QueryProfiler.profile(session, sql, exporter: mem_exp, query_name: "regional_sales")
       begin
         # 1. Verify exact query results (500 rows with amount 51..100, split 250/250 across 2 regions)
         total_rows = res.batches.sum(&.row_count)
@@ -152,7 +152,7 @@ describe Querious::Tracing do
         end
 
         # Verify OTLP JSON envelope parses cleanly
-        otlp_json = mem_exp.to_otlp_json("querious-test")
+        otlp_json = mem_exp.to_otlp_json("colonnade-test")
         parsed_otlp = JSON.parse(otlp_json)
         otlp_spans = parsed_otlp["resourceSpans"][0]["scopeSpans"][0]["spans"].as_a
         otlp_spans.size.should eq(spans.size)
@@ -169,7 +169,7 @@ describe Querious::Tracing do
         explain.should contain("rows/s")
 
         dot = res.profile.to_dot
-        dot.should start_with("digraph querious_plan {")
+        dot.should start_with("digraph colonnade_plan {")
         dot.should contain("SortExec")
         dot.should contain("fillcolor=")
         dot.should contain("->")
@@ -184,7 +184,7 @@ describe Querious::Tracing do
         events = chrome["traceEvents"].as_a
         events.size.should eq(spans.size)
         events.first["ph"].as_s.should eq("X")
-        events.first["cat"].as_s.should eq("querious.operator")
+        events.first["cat"].as_s.should eq("colonnade.operator")
         events.first["args"]["trace_id"].as_s.should eq(trace_id)
 
         folded = res.profile.to_folded_flamegraph
@@ -210,8 +210,8 @@ describe Querious::Tracing do
 
   it "supports JsonlSpanExporter and CallbackSpanExporter" do
     pool = make_checked_pool
-    env = Querious::RuntimeEnv.new(memory_pool: pool)
-    session = Querious::Session.new(runtime_env: env)
+    env = Colonnade::RuntimeEnv.new(memory_pool: pool)
+    session = Colonnade::Session.new(runtime_env: env)
 
     schema = Arrow::Schema.new([
       Arrow::Field.new("x", Arrow::DataType.int64, nullable: false),
@@ -221,8 +221,8 @@ describe Querious::Tracing do
 
     begin
       io = IO::Memory.new
-      jsonl_exp = Querious::Tracing::JsonlSpanExporter.new(io, auto_flush: true)
-      res1 = Querious::Tracing::QueryProfiler.profile(session, "SELECT x FROM nums WHERE x > 1", exporter: jsonl_exp)
+      jsonl_exp = Colonnade::Tracing::JsonlSpanExporter.new(io, auto_flush: true)
+      res1 = Colonnade::Tracing::QueryProfiler.profile(session, "SELECT x FROM nums WHERE x > 1", exporter: jsonl_exp)
       begin
         lines = io.to_s.lines.reject(&.empty?)
         lines.size.should eq(res1.spans.size)
@@ -235,8 +235,8 @@ describe Querious::Tracing do
       end
 
       cb_names = [] of String
-      cb_exp = Querious::Tracing::CallbackSpanExporter.new { |span| cb_names << span.operator_type }
-      res2 = Querious::Tracing::QueryProfiler.profile(session, "SELECT x FROM nums", exporter: cb_exp)
+      cb_exp = Colonnade::Tracing::CallbackSpanExporter.new { |span| cb_names << span.operator_type }
+      res2 = Colonnade::Tracing::QueryProfiler.profile(session, "SELECT x FROM nums", exporter: cb_exp)
       begin
         cb_names.size.should eq(res2.spans.size)
         cb_names.includes?("Query").should be_true
@@ -258,9 +258,9 @@ describe Querious::Tracing do
     ])
 
     # 1. Failure inside next_message
-    exp1 = Querious::Tracing::InMemorySpanExporter.new
-    expect_raises(Querious::ExecutionError, "boom on next_message") do
-      Querious::Tracing::QueryProfiler.profile_physical(FailingExec.new(schema, fail_on_execute: false), exporter: exp1, query_name: "failing_stream")
+    exp1 = Colonnade::Tracing::InMemorySpanExporter.new
+    expect_raises(Colonnade::ExecutionError, "boom on next_message") do
+      Colonnade::Tracing::QueryProfiler.profile_physical(FailingExec.new(schema, fail_on_execute: false), exporter: exp1, query_name: "failing_stream")
     end
     spans1 = exp1.spans
     spans1.size.should eq(2)
@@ -269,9 +269,9 @@ describe Querious::Tracing do
     spans1.any? { |s| s.operator_type == "Query" && s.parent_span_id.nil? && !s.status_ok? }.should be_true
 
     # 2. Failure inside execute
-    exp2 = Querious::Tracing::InMemorySpanExporter.new
-    expect_raises(Querious::ExecutionError, "boom on execute") do
-      Querious::Tracing::QueryProfiler.profile_physical(FailingExec.new(schema, fail_on_execute: true), exporter: exp2, query_name: "failing_exec")
+    exp2 = Colonnade::Tracing::InMemorySpanExporter.new
+    expect_raises(Colonnade::ExecutionError, "boom on execute") do
+      Colonnade::Tracing::QueryProfiler.profile_physical(FailingExec.new(schema, fail_on_execute: true), exporter: exp2, query_name: "failing_exec")
     end
     spans2 = exp2.spans
     spans2.size.should eq(2)
@@ -281,8 +281,8 @@ describe Querious::Tracing do
 
   it "instruments parallel multi-partition execution cleanly with zero MemoryPool leaks" do
     pool = make_checked_pool
-    env = Querious::RuntimeEnv.default_parallel(memory_pool: pool, target_partitions: 4)
-    session = Querious::Session.new(runtime_env: env)
+    env = Colonnade::RuntimeEnv.default_parallel(memory_pool: pool, target_partitions: 4)
+    session = Colonnade::Session.new(runtime_env: env)
 
     schema = Arrow::Schema.new([
       Arrow::Field.new("grp", Arrow::DataType.int64, nullable: false),
@@ -296,8 +296,8 @@ describe Querious::Tracing do
     tbl = session.register_batches("par_data", schema, batches)
 
     begin
-      exp = Querious::Tracing::InMemorySpanExporter.new
-      res = Querious::Tracing::QueryProfiler.profile(
+      exp = Colonnade::Tracing::InMemorySpanExporter.new
+      res = Colonnade::Tracing::QueryProfiler.profile(
         session,
         "SELECT grp, COUNT(*) AS c, SUM(v) AS s FROM par_data WHERE v > 100 GROUP BY grp ORDER BY grp",
         exporter: exp,
@@ -338,10 +338,10 @@ describe Querious::Tracing do
 
   it "works as a PhysicalOptimizerRule preserving plan properties and handling early LIMIT close" do
     pool = make_checked_pool
-    env = Querious::RuntimeEnv.new(memory_pool: pool)
-    session = Querious::Session.new(runtime_env: env)
-    exp = Querious::Tracing::InMemorySpanExporter.new
-    rule = Querious::Tracing::TracingPhysicalOptimizerRule.new(exporter: exp, query_name: "rule_test")
+    env = Colonnade::RuntimeEnv.new(memory_pool: pool)
+    session = Colonnade::Session.new(runtime_env: env)
+    exp = Colonnade::Tracing::InMemorySpanExporter.new
+    rule = Colonnade::Tracing::TracingPhysicalOptimizerRule.new(exporter: exp, query_name: "rule_test")
     session.physical_optimizer.add_rule(rule)
 
     schema = Arrow::Schema.new([
@@ -355,8 +355,8 @@ describe Querious::Tracing do
 
     begin
       phys = session.create_physical_plan(session.sql("SELECT id FROM lim_tbl LIMIT 5"))
-      phys.is_a?(Querious::Tracing::InstrumentedExec).should be_true
-      inst = phys.as(Querious::Tracing::InstrumentedExec)
+      phys.is_a?(Colonnade::Tracing::InstrumentedExec).should be_true
+      inst = phys.as(Colonnade::Tracing::InstrumentedExec)
       inst.schema.size.should eq(1)
       inst.unbounded?.should be_false
       inst.output_partitioning.partition_count.should eq(1)
