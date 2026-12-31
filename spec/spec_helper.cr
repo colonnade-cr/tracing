@@ -1,2 +1,2 @@
 require "spec"
-require "../src/colonnade-tracing"
+require "../src/queryflow-tracing"

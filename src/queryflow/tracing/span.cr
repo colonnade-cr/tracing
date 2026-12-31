@@ -2,7 +2,7 @@ require "json"
 require "random/secure"
 require "sync"
 
-module Colonnade
+module QueryFlow
   module Tracing
     # Scalar value types permitted as OpenTelemetry span attributes.
     alias AttributeValue = String | Int64 | Float64 | Bool
@@ -11,8 +11,8 @@ module Colonnade
     # Produces non-zero 32-hex-char `trace_id` (128-bit) and 16-hex-char `span_id` (64-bit).
     #
     # ```
-    # trace_id = Colonnade::Tracing::IdGenerator.next_trace_id # => 32 lowercase hex chars
-    # span_id = Colonnade::Tracing::IdGenerator.next_span_id   # => 16 lowercase hex chars
+    # trace_id = QueryFlow::Tracing::IdGenerator.next_trace_id # => 32 lowercase hex chars
+    # span_id = QueryFlow::Tracing::IdGenerator.next_span_id   # => 16 lowercase hex chars
     # ```
     module IdGenerator
       extend self
@@ -61,9 +61,9 @@ module Colonnade
     # OpenTelemetry-compatible query execution span.
     #
     # ```
-    # span = Colonnade::Tracing::TraceSpan.new(
-    #   trace_id: Colonnade::Tracing::IdGenerator.next_trace_id,
-    #   span_id: Colonnade::Tracing::IdGenerator.next_span_id,
+    # span = QueryFlow::Tracing::TraceSpan.new(
+    #   trace_id: QueryFlow::Tracing::IdGenerator.next_trace_id,
+    #   span_id: QueryFlow::Tracing::IdGenerator.next_span_id,
     #   parent_span_id: nil,
     #   name: "FilterExec",
     #   operator_type: "FilterExec",
@@ -154,8 +154,8 @@ module Colonnade
           json.field "endTimeUnixNano", @end_time_unix_nano.to_s
           json.field "attributes" do
             json.array do
-              write_otlp_attr(json, "colonnade.operator_type", @operator_type)
-              write_otlp_attr(json, "colonnade.partition", @partition.to_i64)
+              write_otlp_attr(json, "queryflow.operator_type", @operator_type)
+              write_otlp_attr(json, "queryflow.partition", @partition.to_i64)
               @attributes.each do |k, v|
                 write_otlp_attr(json, k, v)
               end
@@ -181,7 +181,7 @@ module Colonnade
       # JSON payload (`{"resourceSpans":[...]}`).
       def self.otlp_resource_spans_json(
         spans : Array(TraceSpan),
-        service_name : String = "colonnade",
+        service_name : String = "queryflow",
       ) : String
         JSON.build do |json|
           json.object do
@@ -207,7 +207,7 @@ module Colonnade
                       json.object do
                         json.field "scope" do
                           json.object do
-                            json.field "name", "colonnade-tracing"
+                            json.field "name", "queryflow-tracing"
                             json.field "version", "0.1.0"
                           end
                         end
@@ -261,8 +261,8 @@ module Colonnade
     # Thread-safe in-memory span collector for tests, profiling, and inspection.
     #
     # ```
-    # exporter = Colonnade::Tracing::InMemorySpanExporter.new
-    # result = Colonnade::Tracing::QueryProfiler.profile(session, "SELECT 1", exporter: exporter)
+    # exporter = QueryFlow::Tracing::InMemorySpanExporter.new
+    # result = QueryFlow::Tracing::QueryProfiler.profile(session, "SELECT 1", exporter: exporter)
     # exporter.size # => >= 2
     # result.release
     # ```
@@ -293,7 +293,7 @@ module Colonnade
       end
 
       # Serializes all collected spans as an OTLP `ExportTraceServiceRequest` JSON string.
-      def to_otlp_json(service_name : String = "colonnade") : String
+      def to_otlp_json(service_name : String = "queryflow") : String
         TraceSpan.otlp_resource_spans_json(spans, service_name: service_name)
       end
     end
@@ -303,7 +303,7 @@ module Colonnade
     #
     # ```
     # io = IO::Memory.new
-    # exporter = Colonnade::Tracing::JsonlSpanExporter.new(io, auto_flush: true)
+    # exporter = QueryFlow::Tracing::JsonlSpanExporter.new(io, auto_flush: true)
     # ```
     class JsonlSpanExporter
       include SpanExporter
@@ -335,7 +335,7 @@ module Colonnade
     # external sinks or downstream trace stores.
     #
     # ```
-    # exporter = Colonnade::Tracing::CallbackSpanExporter.new do |span|
+    # exporter = QueryFlow::Tracing::CallbackSpanExporter.new do |span|
     #   puts "#{span.name}: #{span.duration_ns}ns"
     # end
     # ```

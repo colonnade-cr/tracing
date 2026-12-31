@@ -1,14 +1,14 @@
 require "file_utils"
 require "json"
-require "../src/colonnade-tracing"
+require "../src/queryflow-tracing"
 
-# Self-contained external validation suite for colonnade-tracing:
-# Validates Colonnade::Tracing::QueryProfiler OTLP JSON export against Rust
+# Self-contained external validation suite for queryflow-tracing:
+# Validates QueryFlow::Tracing::QueryProfiler OTLP JSON export against Rust
 # opentelemetry-proto 0.31 (`serde_json` deserialization into
 # `ExportTraceServiceRequest`, verifying exact span count, parent-child span
 # hierarchy, trace ID consistency, timestamps, and profiling attributes).
 #
-# Run from shards/colonnade-tracing:
+# Run from shards/queryflow-tracing:
 #   crystal run -Dexecution_context interop/validate.cr
 
 RS_DIR = File.join(__DIR__, "rs")
@@ -53,18 +53,18 @@ def assert_true(cond : Bool, label : String) : Nil
 end
 
 puts "========================================================================"
-puts "colonnade-tracing External Interop Validation vs. opentelemetry-proto 0.31"
+puts "queryflow-tracing External Interop Validation vs. opentelemetry-proto 0.31"
 puts "========================================================================"
 
 t0 = Time.instant
-work_dir = File.tempname("colonnade_tracing_interop")
+work_dir = File.tempname("queryflow_tracing_interop")
 Dir.mkdir_p(work_dir)
 
 begin
   rust_bin = ensure_rust_helper!
 
   pool = Arrow::MemoryPool.new
-  session = Colonnade::Session.new(Colonnade::RuntimeEnv.new(memory_pool: pool))
+  session = QueryFlow::Session.new(QueryFlow::RuntimeEnv.new(memory_pool: pool))
 
   schema = Arrow::Schema.new([
     Arrow::Field.new("id", Arrow::DataType.int64, nullable: false),
@@ -83,7 +83,7 @@ begin
 
   begin
     sql = "SELECT region, COUNT(*) AS cnt, SUM(amount) AS total FROM orders WHERE amount > 20.0 GROUP BY region ORDER BY total DESC LIMIT 3"
-    res = Colonnade::Tracing::QueryProfiler.profile(session, sql, query_name: "orders_agg_top3")
+    res = QueryFlow::Tracing::QueryProfiler.profile(session, sql, query_name: "orders_agg_top3")
     begin
       assert_eq(res.batches.sum(&.row_count), 3, "profiled SQL result rows")
       assert_true(res.spans.size >= 3, "expected >= 3 operator spans, got #{res.spans.size}")
@@ -91,7 +91,7 @@ begin
       assert_true(!res.profile.to_chrome_trace_json.empty?, "chrome trace JSON non-empty")
       assert_true(!res.profile.to_folded_flamegraph.empty?, "folded flamegraph non-empty")
 
-      otlp_json = Colonnade::Tracing::TraceSpan.otlp_resource_spans_json(res.spans, service_name: "colonnade-validation")
+      otlp_json = QueryFlow::Tracing::TraceSpan.otlp_resource_spans_json(res.spans, service_name: "queryflow-validation")
       otlp_path = File.join(work_dir, "tracing_otlp.json")
       File.write(otlp_path, otlp_json)
       puts "  · QueryProfiler emitted #{res.spans.size} spans (trace_id=#{res.profile.trace_id}); exported #{otlp_json.bytesize}B OTLP JSON"
@@ -119,9 +119,9 @@ begin
   end
 
   elapsed_ms = (Time.instant - t0).total_milliseconds.round(1)
-  puts "=> PASS colonnade-tracing (#{elapsed_ms}ms)"
+  puts "=> PASS queryflow-tracing (#{elapsed_ms}ms)"
 rescue ex
-  puts "=> FAIL colonnade-tracing: #{ex.class}: #{ex.message}"
+  puts "=> FAIL queryflow-tracing: #{ex.class}: #{ex.message}"
   exit 1
 ensure
   FileUtils.rm_rf(work_dir)
