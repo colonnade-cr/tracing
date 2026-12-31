@@ -1,8 +1,8 @@
-# colonnade-tracing
+# queryflow-tracing
 
-`ExecutionPlan` instrumentation, OpenTelemetry-compatible span & operator metrics capture, `EXPLAIN ANALYZE`, Graphviz DOT, Mermaid, Chrome Trace JSON (Perfetto), and Brendan Gregg Folded Flamegraph exporters for the [Colonnade](https://github.com/colonnade-cr/colonnade) query engine.
+`ExecutionPlan` instrumentation, OpenTelemetry-compatible span & operator metrics capture, `EXPLAIN ANALYZE`, Graphviz DOT, Mermaid, Chrome Trace JSON (Perfetto), and Brendan Gregg Folded Flamegraph exporters for the [QueryFlow](https://github.com/queryflow-cr/queryflow) query engine.
 
-Built on [`colonnade-cr/common`](https://github.com/colonnade-cr/common) and [`colonnade-cr/engine`](https://github.com/colonnade-cr/engine).
+Built on [`queryflow-cr/common`](https://github.com/queryflow-cr/common) and [`queryflow-cr/engine`](https://github.com/queryflow-cr/engine).
 
 ## Features
 
@@ -27,17 +27,17 @@ Add this to your application's `shard.yml`:
 
 ```yaml
 dependencies:
-  colonnade-tracing:
-    github: colonnade-cr/tracing
+  queryflow-tracing:
+    github: queryflow-cr/tracing
     branch: main
 ```
 
 ## Usage
 
 ```crystal
-require "colonnade-tracing"
+require "queryflow-tracing"
 
-session = Colonnade::Session.new
+session = QueryFlow::Session.new
 pool = session.memory_pool
 
 schema = Arrow::Schema.new([
@@ -50,8 +50,8 @@ batch = Arrow::RecordBatch.new(schema, [
 ] of Arrow::ColumnArray)
 table = session.register_batches("events", schema, [batch])
 
-exporter = Colonnade::Tracing::InMemorySpanExporter.new
-result = Colonnade::Tracing::QueryProfiler.profile(
+exporter = QueryFlow::Tracing::InMemorySpanExporter.new
+result = QueryFlow::Tracing::QueryProfiler.profile(
   session,
   "SELECT event, latency_ms FROM events ORDER BY latency_ms DESC",
   exporter: exporter,

@@ -1,8 +1,8 @@
 require "sync"
-require "colonnade-common"
-require "colonnade-engine"
+require "queryflow-common"
+require "queryflow-engine"
 
-module Colonnade
+module QueryFlow
   module Tracing
     # Computes exact elapsed nanoseconds since monotonic `start` without float loss.
     @[AlwaysInline]
@@ -136,7 +136,7 @@ module Colonnade
     # Thread-safe atomic per-operator and per-partition execution metrics.
     #
     # ```
-    # metrics = Colonnade::Tracing::OperatorMetrics.new
+    # metrics = QueryFlow::Tracing::OperatorMetrics.new
     # pm = metrics.register_partition(0)
     # metrics.record_batch(1000_i64, 16_384_i64, 250_000_i64, pm)
     # metrics.add_elapsed_compute_ns(1_000_000_i64, pm)

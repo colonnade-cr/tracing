@@ -1,10 +1,10 @@
 require "sync"
-require "colonnade-common"
-require "colonnade-engine"
+require "queryflow-common"
+require "queryflow-engine"
 require "./metrics"
 require "./span"
 
-module Colonnade
+module QueryFlow
   module Tracing
     # Tree node capturing an instrumented operator's identity, span linkage,
     # live `OperatorMetrics`, and child operator nodes.
@@ -68,8 +68,8 @@ module Colonnade
     # `OperatorProfileNode`. Thread-safe across parallel partitions.
     #
     # ```
-    # exporter = Colonnade::Tracing::InMemorySpanExporter.new
-    # ctx = Colonnade::Tracing::TraceContext.new(query_name: "SELECT 1", exporter: exporter)
+    # exporter = QueryFlow::Tracing::InMemorySpanExporter.new
+    # ctx = QueryFlow::Tracing::TraceContext.new(query_name: "SELECT 1", exporter: exporter)
     # ctx.finish_root_span(status_ok: true, output_rows: 1_i64)
     # exporter.size # => 1
     # ```
@@ -155,11 +155,11 @@ module Colonnade
         @mutex.synchronize { @end_time_unix_nano = end_ns }
 
         attrs = {
-          "colonnade.query"          => @query_name.as(AttributeValue),
-          "colonnade.output_rows"    => output_rows.as(AttributeValue),
-          "colonnade.output_batches" => output_batches.as(AttributeValue),
-          "colonnade.output_bytes"   => output_bytes.as(AttributeValue),
-          "colonnade.wall_time_ns"   => elapsed.as(AttributeValue),
+          "queryflow.query"          => @query_name.as(AttributeValue),
+          "queryflow.output_rows"    => output_rows.as(AttributeValue),
+          "queryflow.output_batches" => output_batches.as(AttributeValue),
+          "queryflow.output_bytes"   => output_bytes.as(AttributeValue),
+          "queryflow.wall_time_ns"   => elapsed.as(AttributeValue),
         }
 
         span = TraceSpan.new(
@@ -203,8 +203,8 @@ module Colonnade
     # and emitting OpenTelemetry-compatible `TraceSpan`s per operator partition.
     #
     # ```
-    # ctx = Colonnade::Tracing::TraceContext.new(query_name: "scan")
-    # instrumented = Colonnade::Tracing::TracingPhysicalOptimizerRule.instrument(plan, ctx)
+    # ctx = QueryFlow::Tracing::TraceContext.new(query_name: "scan")
+    # instrumented = QueryFlow::Tracing::TracingPhysicalOptimizerRule.instrument(plan, ctx)
     # instrumented.metrics.output_rows
     # ```
     class InstrumentedExec < ExecutionPlan
@@ -397,12 +397,12 @@ module Colonnade
         ex : Exception,
       ) : Nil
         attrs = {
-          "colonnade.operator_name"      => @profile_node.name.as(AttributeValue),
-          "colonnade.output_rows"        => 0_i64.as(AttributeValue),
-          "colonnade.output_batches"     => 0_i64.as(AttributeValue),
-          "colonnade.output_bytes"       => 0_i64.as(AttributeValue),
-          "colonnade.elapsed_compute_ns" => wall_ns.as(AttributeValue),
-          "colonnade.wall_time_ns"       => wall_ns.as(AttributeValue),
+          "queryflow.operator_name"      => @profile_node.name.as(AttributeValue),
+          "queryflow.output_rows"        => 0_i64.as(AttributeValue),
+          "queryflow.output_batches"     => 0_i64.as(AttributeValue),
+          "queryflow.output_bytes"       => 0_i64.as(AttributeValue),
+          "queryflow.elapsed_compute_ns" => wall_ns.as(AttributeValue),
+          "queryflow.wall_time_ns"       => wall_ns.as(AttributeValue),
         }
         @trace_context.emit_span(
           TraceSpan.new(
@@ -501,17 +501,17 @@ module Colonnade
           end_unix_ns = @start_unix_ns + wall_ns
 
           attrs = {
-            "colonnade.operator_name"      => @node.name.as(AttributeValue),
-            "colonnade.output_rows"        => @part_metrics.output_rows.as(AttributeValue),
-            "colonnade.output_batches"     => @part_metrics.output_batches.as(AttributeValue),
-            "colonnade.output_bytes"       => @part_metrics.output_bytes.as(AttributeValue),
-            "colonnade.elapsed_compute_ns" => @part_metrics.elapsed_compute_ns.as(AttributeValue),
-            "colonnade.wall_time_ns"       => wall_ns.as(AttributeValue),
-            "colonnade.first_batch_ns"     => @part_metrics.first_batch_ns.as(AttributeValue),
-            "colonnade.spill_bytes"        => @part_metrics.spill_bytes.as(AttributeValue),
+            "queryflow.operator_name"      => @node.name.as(AttributeValue),
+            "queryflow.output_rows"        => @part_metrics.output_rows.as(AttributeValue),
+            "queryflow.output_batches"     => @part_metrics.output_batches.as(AttributeValue),
+            "queryflow.output_bytes"       => @part_metrics.output_bytes.as(AttributeValue),
+            "queryflow.elapsed_compute_ns" => @part_metrics.elapsed_compute_ns.as(AttributeValue),
+            "queryflow.wall_time_ns"       => wall_ns.as(AttributeValue),
+            "queryflow.first_batch_ns"     => @part_metrics.first_batch_ns.as(AttributeValue),
+            "queryflow.spill_bytes"        => @part_metrics.spill_bytes.as(AttributeValue),
           }
           if early_close
-            attrs["colonnade.early_close"] = true.as(AttributeValue)
+            attrs["queryflow.early_close"] = true.as(AttributeValue)
           end
 
           @trace_context.emit_span(

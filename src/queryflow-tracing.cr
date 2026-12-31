@@ -1,15 +1,15 @@
 require "json"
 require "random/secure"
-require "colonnade-common"
-require "colonnade-engine"
+require "queryflow-common"
+require "queryflow-engine"
 
-require "./colonnade/tracing/metrics"
-require "./colonnade/tracing/span"
-require "./colonnade/tracing/instrumented_exec"
-require "./colonnade/tracing/exporters"
-require "./colonnade/tracing/optimizer_rule"
+require "./queryflow/tracing/metrics"
+require "./queryflow/tracing/span"
+require "./queryflow/tracing/instrumented_exec"
+require "./queryflow/tracing/exporters"
+require "./queryflow/tracing/optimizer_rule"
 
-module Colonnade
+module QueryFlow
   # Transparent `ExecutionPlan` instrumentation, OpenTelemetry-compatible span
   # capture (`TraceSpan`, `SpanExporter`), thread-safe per-operator &
   # per-partition metrics (`OperatorMetrics`, `PartitionMetrics`), and 5
@@ -17,11 +17,11 @@ module Colonnade
   # Chrome Trace JSON / Perfetto, and Folded Flamegraph).
   #
   # ```
-  # require "colonnade-tracing"
+  # require "queryflow-tracing"
   #
-  # session = Colonnade::Session.new
-  # exporter = Colonnade::Tracing::InMemorySpanExporter.new
-  # result = Colonnade::Tracing::QueryProfiler.profile(
+  # session = QueryFlow::Session.new
+  # exporter = QueryFlow::Tracing::InMemorySpanExporter.new
+  # result = QueryFlow::Tracing::QueryProfiler.profile(
   #   session,
   #   "SELECT 1 + 2 AS total",
   #   exporter: exporter,
@@ -30,7 +30,7 @@ module Colonnade
   # result.release
   # ```
   module Tracing
-    # Current semantic version of the `colonnade-tracing` shard.
+    # Current semantic version of the `queryflow-tracing` shard.
     VERSION = "0.1.0"
   end
 end
