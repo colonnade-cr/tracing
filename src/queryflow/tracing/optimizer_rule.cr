@@ -168,6 +168,24 @@ module QueryFlow
         profile(session, logical, exporter: exporter, query_name: query_name || sql, cancellation: cancellation)
       end
 
+      # Scoped block form of `.profile(session, sql)`: yields the `ProfileResult` and
+      # deterministically releases all collected batches when the block exits.
+      def profile(
+        session : Session,
+        sql : String,
+        exporter : SpanExporter? = nil,
+        query_name : String? = nil,
+        cancellation : CancellationToken = CancellationToken.new,
+        & : ProfileResult -> U
+      ) : U forall U
+        result = profile(session, sql, exporter: exporter, query_name: query_name, cancellation: cancellation)
+        begin
+          yield result
+        ensure
+          result.release
+        end
+      end
+
       # Profiles a `LogicalPlan` or `LogicalPlanBuilder` against `session`.
       def profile(
         session : Session,
@@ -204,6 +222,24 @@ module QueryFlow
           profile_physical(phys, context: task_ctx, exporter: exporter, query_name: query_name || "query")
         ensure
           env.decrement_active_queries
+        end
+      end
+
+      # Scoped block form of `.profile(session, plan)`: yields the `ProfileResult` and
+      # deterministically releases all collected batches when the block exits.
+      def profile(
+        session : Session,
+        plan : LogicalPlan | LogicalPlanBuilder,
+        exporter : SpanExporter? = nil,
+        query_name : String? = nil,
+        cancellation : CancellationToken = CancellationToken.new,
+        & : ProfileResult -> U
+      ) : U forall U
+        result = profile(session, plan, exporter: exporter, query_name: query_name, cancellation: cancellation)
+        begin
+          yield result
+        ensure
+          result.release
         end
       end
 
